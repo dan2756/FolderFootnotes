@@ -191,6 +191,7 @@ func TestSanitize(t *testing.T) {
 		"unterminated \x1b[12;34":                "unterminated ",
 		"keypad \x1b= mode":                      "keypad  mode",
 		"dcs \x1bPq#0;2;0;0;0\x1b\\ after sixel": "dcs  after sixel",
+		"line\u2028sep\u2029end":                 "line\nsep\nend",
 	}
 	for in, want := range tests {
 		if got := Sanitize(in); got != want {
@@ -200,9 +201,20 @@ func TestSanitize(t *testing.T) {
 }
 
 func TestSingleLine(t *testing.T) {
-	got := SingleLine("proj\nevil\tname\r")
-	if got != "proj evil name " {
+	got := SingleLine("proj\nevil\tname\r\u2028line\u2029sep")
+	if got != "proj evil name  line sep" {
 		t.Fatalf("SingleLine = %q", got)
+	}
+}
+
+func TestBoxBreaksUnicodeLineSeparators(t *testing.T) {
+	got := Box([]Section{{Label: "~/x\u2028y", Text: "one\u2028two\u2029three"}}, Options{Width: 80})
+	want := Box([]Section{{Label: "~/x y", Text: "one\ntwo\nthree"}}, Options{Width: 80})
+	if got != want {
+		t.Fatalf("got:\n%s\nwant:\n%s", got, want)
+	}
+	if strings.ContainsAny(got, "\u2028\u2029") {
+		t.Fatalf("separator leaked: %q", got)
 	}
 }
 
