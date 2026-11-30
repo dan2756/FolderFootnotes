@@ -143,15 +143,21 @@ func (s *Store) Save() error {
 			return fmt.Errorf("cannot store the note for %q: the text is not valid UTF-8", dir)
 		}
 	}
-	data, err := json.MarshalIndent(storeFile{Version: storeVersion, Notes: s.Notes}, "", "  ")
-	if err != nil {
+	// Notes are not HTML. The default encoder turns "&" and "<" into
+	// \u0026 and \u003c, which hides the text from a search of the file.
+	// show --json already leaves those characters alone.
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetIndent("", "  ")
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(storeFile{Version: storeVersion, Notes: s.Notes}); err != nil {
 		return err
 	}
 	path := linkTarget(s.Path)
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	return writeFileAtomic(path, append(data, '\n'), 0o600)
+	return writeFileAtomic(path, buf.Bytes(), 0o600)
 }
 
 // Get returns the note for dir.

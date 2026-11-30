@@ -1,6 +1,7 @@
 package notes
 
 import (
+	"bytes"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -264,6 +265,36 @@ func TestLoadLockedSerializesUpdates(t *testing.T) {
 	}
 	if len(s.Notes) != n {
 		t.Fatalf("store has %d notes, want %d: concurrent updates were lost", len(s.Notes), n)
+	}
+}
+
+func TestSaveDoesNotEscapeHTML(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "notes.json")
+	s, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const text = "a && b < c > d"
+	s.Set("/src/api", text, time.Date(2026, 6, 3, 12, 0, 0, 0, time.UTC))
+	if err := s.Save(); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(b, []byte(`"text": "a && b < c > d"`)) {
+		t.Fatalf("store escaped the note:\n%s", b)
+	}
+	if bytes.Contains(b, []byte(`\u00`)) {
+		t.Fatalf("store escaped HTML:\n%s", b)
+	}
+	got, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Notes["/src/api"] == nil || got.Notes["/src/api"].Text != text {
+		t.Fatalf("round trip text = %+v", got.Notes["/src/api"])
 	}
 }
 
