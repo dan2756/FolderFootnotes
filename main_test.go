@@ -690,6 +690,48 @@ func TestDirectoryNewlinesStayOnOneLine(t *testing.T) {
 	}
 }
 
+func TestUnicodeLineSeparatorsStayOneLine(t *testing.T) {
+	root := setup(t)
+	dir := filepath.Join(root, "proj\u2028evil\u2029name")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Skip("file system refuses the name:", err)
+	}
+	oneLine := func(what, s string) {
+		t.Helper()
+		if body := strings.TrimSuffix(s, "\n"); strings.ContainsAny(body, "\n\u2028\u2029") {
+			t.Errorf("%s is not one line: %q", what, s)
+		}
+	}
+
+	r := runCLI(t, "", "show", "-d", dir)
+	oneLine("show", r.stderr)
+	if !strings.Contains(r.stderr, "proj evil name") {
+		t.Fatalf("show: %+v", r)
+	}
+
+	if err := os.WriteFile(filepath.Join(dir, ".dirnote"), []byte("one\u2028two\u2029three\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r = runCLI(t, "", "show", "--plain", "-d", dir)
+	if r.code != 0 || strings.ContainsAny(r.stdout, "\u2028\u2029") || !strings.Contains(r.stdout, "  one\n  two\n  three\n") {
+		t.Fatalf("show local:\n%s", r.stdout)
+	}
+	header, _, _ := strings.Cut(r.stdout, "\n")
+	if !strings.Contains(header, "proj evil name") {
+		t.Fatalf("header: %q", header)
+	}
+
+	r = runCLI(t, "", "add", "-d", dir, "alpha\u2028beta")
+	oneLine("add", r.stdout)
+	if r.code != 0 || !strings.Contains(r.stdout, "proj evil name") {
+		t.Fatalf("add: %+v", r)
+	}
+	r = runCLI(t, "", "ls")
+	if r.code != 0 || strings.ContainsAny(r.stdout, "\u2028\u2029") || !strings.Contains(r.stdout, "  alpha\n  beta\n") {
+		t.Fatalf("ls:\n%s", r.stdout)
+	}
+}
+
 func TestMessagesStripEscapes(t *testing.T) {
 	root := setup(t)
 	dir := filepath.Join(root, "docs\x1b]52;c;cHduZWQ=\x07")

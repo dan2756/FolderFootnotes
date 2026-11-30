@@ -8,8 +8,11 @@ import (
 
 // Sanitize removes terminal escape sequences and control characters other
 // than newline and tab, plus the bidi overrides that can make text display
-// differently from what it says. Notes can come from .dirnote files in
-// repositories someone else wrote, and must not be able to drive the
+// differently from what it says. Unicode line and paragraph separators
+// become newlines: they are not control characters, but a terminal that
+// honors them would break the box, and a directory name containing one
+// could forge a second line of output. Notes can come from .dirnote files
+// in repositories someone else wrote, and must not be able to drive the
 // terminal.
 func Sanitize(s string) string {
 	var b strings.Builder
@@ -19,6 +22,8 @@ func Sanitize(s string) string {
 		case r == '\x1b':
 			i += escapeLen(s[i:])
 			continue
+		case r == '\u2028', r == '\u2029':
+			b.WriteByte('\n')
 		case r == '\n', r == '\t':
 			b.WriteRune(r)
 		case r == utf8.RuneError && size == 1:
@@ -33,13 +38,14 @@ func Sanitize(s string) string {
 	return b.String()
 }
 
-// SingleLine maps newline and tab to spaces. Sanitize keeps both so that
-// note text can stay multiline; a path or an error message has to stay on
-// one line, or a crafted directory name can forge a second line of output.
+// SingleLine maps newline, tab, and Unicode line separators to spaces.
+// Sanitize keeps newlines so that note text can stay multiline; a path or
+// an error message has to stay on one line, or a crafted directory name can
+// forge a second line of output.
 func SingleLine(s string) string {
 	return strings.Map(func(r rune) rune {
 		switch r {
-		case '\n', '\r', '\t':
+		case '\n', '\r', '\t', '\u2028', '\u2029':
 			return ' '
 		default:
 			return r
