@@ -103,7 +103,9 @@ dirnote init fish | source
 - **bash** has no cd hook, so a function added to the front of
   `PROMPT_COMMAND` runs `dirnote` when `$PWD` changed since the last prompt.
   An existing `PROMPT_COMMAND` (string or array) is kept, and `$?` is passed
-  through untouched for prompts that show the last exit status.
+  through untouched for prompts that show the last exit status. The hook
+  itself succeeds, so that non-zero status does not close a shell with
+  `set -e` on.
 - **fish** uses a function with `--on-variable PWD`.
 
 Each one calls `dirnote show --hook --from "$previous_dir"`. In hook mode
