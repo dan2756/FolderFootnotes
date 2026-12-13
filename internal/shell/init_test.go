@@ -22,9 +22,10 @@ func TestScriptContent(t *testing.T) {
 		"bash": {
 			`eval "$(dirnote init bash)"`,
 			`if [[ "${_dirnote_prev-}" != "$PWD" ]]; then`,
-			`PROMPT_COMMAND="_dirnote_hook${PROMPT_COMMAND:+;$PROMPT_COMMAND}"`,
 			`command dirnote show --hook --from "${_dirnote_prev-}" || true`,
-			"return $status",
+			`PROMPT_COMMAND=_dirnote_hook`,
+			`if (exit "$1"); then`,
+			`_dirnote_with_status "$status"`,
 		},
 		"fish": {
 			"dirnote init fish | source",
@@ -44,7 +45,7 @@ func TestScriptContent(t *testing.T) {
 				t.Errorf("%s script lacks %q:\n%s", shell, w, script)
 			}
 		}
-		if strings.Contains(script, "@") {
+		if strings.Contains(script, "@CMD@") {
 			t.Errorf("%s script has an unexpanded placeholder:\n%s", shell, script)
 		}
 		// zsh and fish must also run the hook once at startup, not only on
@@ -76,7 +77,8 @@ func TestScriptUnknownShell(t *testing.T) {
 
 // TestBashHook runs the bash hook against a stub dirnote: it must fire only
 // when $PWD changes, pass the previous directory, keep an existing
-// PROMPT_COMMAND and leave $? alone.
+// PROMPT_COMMAND (and show it the real $?), and succeed so set -e does not
+// close the shell when the previous command failed.
 func TestBashHook(t *testing.T) {
 	bash, err := exec.LookPath("bash")
 	if err != nil {
@@ -95,8 +97,20 @@ func TestBashHook(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	env := append(os.Environ(), "PWD="+start, "HOOK="+script, "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	run := func(t *testing.T, prog string) string {
+		t.Helper()
+		cmd := exec.Command(bash, "--norc", "--noprofile", "-c", prog)
+		cmd.Dir = start
+		cmd.Env = env
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("bash: %v\n%s", err, out)
+		}
+		return string(out)
+	}
 
-	prog := `PROMPT_COMMAND='echo prev'
+	prog := `PROMPT_COMMAND='echo "prev:$?"'
 eval "$HOOK"
 eval "$HOOK"
 echo "PC=$PROMPT_COMMAND"
@@ -105,21 +119,43 @@ _dirnote_hook
 cd /
 (exit 7)
 _dirnote_hook
-echo "status=$?"
+echo "hook_status=$?"
 `
-	cmd := exec.Command(bash, "--norc", "--noprofile", "-c", prog)
-	cmd.Dir = start
-	cmd.Env = append(os.Environ(), "PWD="+start, "HOOK="+script, "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"))
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatalf("bash: %v\n%s", err, out)
-	}
-	want := "PC=_dirnote_hook;echo prev\n" +
+	want := "PC=_dirnote_hook\n" +
 		"called show --hook --from \n" +
+		"prev:0\n" +
+		"prev:0\n" +
 		"called show --hook --from " + start + "\n" +
-		"status=7\n"
-	if string(out) != want {
-		t.Fatalf("got:\n%s\nwant:\n%s", out, want)
+		"prev:7\n" +
+		"hook_status=0\n"
+	if got := run(t, prog); got != want {
+		t.Fatalf("got:\n%s\nwant:\n%s", got, want)
+	}
+
+	// false && true fails with status 1 without exiting under set -e.
+	// Returning that status from PROMPT_COMMAND used to close the shell.
+	setE := `set -e
+PROMPT_COMMAND='echo "prev:$?"'
+eval "$HOOK"
+false && true
+_dirnote_hook
+echo survived
+`
+	setEWant := "called show --hook --from \nprev:1\nsurvived\n"
+	if got := run(t, setE); got != setEWant {
+		t.Fatalf("set -e:\n%s\nwant:\n%s", got, setEWant)
+	}
+
+	// bash 5.1+ runs every element of an array PROMPT_COMMAND. The first
+	// must see the real status; the rest run after it, in order.
+	array := `PROMPT_COMMAND=('echo "one:$?"' 'echo "two:$?"')
+eval "$HOOK"
+(exit 5)
+_dirnote_hook
+`
+	arrayWant := "called show --hook --from \none:5\ntwo:0\n"
+	if got := run(t, array); got != arrayWant {
+		t.Fatalf("array:\n%s\nwant:\n%s", got, arrayWant)
 	}
 }
 
