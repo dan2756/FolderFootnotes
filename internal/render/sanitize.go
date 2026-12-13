@@ -78,6 +78,12 @@ func escapeLen(s string) int {
 		}
 		return len(s)
 	}
+	// A one-character escape (ESC c, ESC 7, ESC =, ...) ends with a byte in
+	// 0x20-0x7e. A newline or a UTF-8 lead is not part of that sequence;
+	// taking it would delete the line break or split the character.
+	if s[1] < 0x20 || s[1] > 0x7e {
+		return 1
+	}
 	return 2
 }
 
