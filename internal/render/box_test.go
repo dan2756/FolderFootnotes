@@ -190,6 +190,8 @@ func TestSanitize(t *testing.T) {
 		"trailing esc \x1b":                      "trailing esc ",
 		"unterminated \x1b[12;34":                "unterminated ",
 		"keypad \x1b= mode":                      "keypad  mode",
+		"esc before utf8 \x1b\u00e9":             "esc before utf8 é",
+		"esc before newline a\x1b\nb":            "esc before newline a\nb",
 		"dcs \x1bPq#0;2;0;0;0\x1b\\ after sixel": "dcs  after sixel",
 		"line\u2028sep\u2029end":                 "line\nsep\nend",
 	}
