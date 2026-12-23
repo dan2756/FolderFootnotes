@@ -192,6 +192,11 @@ func TestSanitize(t *testing.T) {
 		"keypad \x1b= mode":                      "keypad  mode",
 		"esc before utf8 \x1b\u00e9":             "esc before utf8 é",
 		"esc before newline a\x1b\nb":            "esc before newline a\nb",
+		"csi before newline a\x1b[\nb":           "csi before newline a\nb",
+		"csi before tab a\x1b[\tb":               "csi before tab a\tb",
+		"csi before utf8 \x1b[\u00e9x":           "csi before utf8 éx",
+		"osc before newline a\x1b]0;x\nb":        "osc before newline a\nb",
+		"dcs before newline a\x1bP\nb":           "dcs before newline a\nb",
 		"dcs \x1bPq#0;2;0;0;0\x1b\\ after sixel": "dcs  after sixel",
 		"line\u2028sep\u2029end":                 "line\nsep\nend",
 	}

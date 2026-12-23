@@ -62,9 +62,16 @@ func escapeLen(s string) int {
 	switch s[1] {
 	case '[': // CSI: parameter and intermediate bytes, then a final byte
 		for i := 2; i < len(s); i++ {
-			if s[i] >= 0x40 && s[i] <= 0x7e {
+			c := s[i]
+			if c >= 0x40 && c <= 0x7e {
 				return i + 1
 			}
+			if c >= 0x20 && c <= 0x3f {
+				continue
+			}
+			// A newline, tab, or UTF-8 byte is not part of CSI. Stopping
+			// here keeps that character instead of eating it as a final.
+			return i
 		}
 		return len(s)
 	case ']', 'P', '_', '^', 'X': // OSC, DCS, APC, PM, SOS: until BEL or ST
@@ -72,8 +79,17 @@ func escapeLen(s string) int {
 			if s[i] == '\a' {
 				return i + 1
 			}
-			if s[i] == '\x1b' && i+1 < len(s) && s[i+1] == '\\' {
-				return i + 2
+			if s[i] == '\x1b' {
+				if i+1 < len(s) && s[i+1] == '\\' {
+					return i + 2
+				}
+				// ST did not follow; this ESC starts a new sequence.
+				return i
+			}
+			// C0 controls other than ESC, and DEL, cannot sit in the
+			// payload. A newline here used to hide every later line.
+			if s[i] < 0x20 || s[i] == 0x7f {
+				return i
 			}
 		}
 		return len(s)
