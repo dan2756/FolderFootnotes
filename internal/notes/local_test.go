@@ -136,6 +136,41 @@ func TestReadLocalDoesNotFollowSymlinks(t *testing.T) {
 	}
 }
 
+func TestRemoveLocalLeavesDirectory(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Mkdir(LocalPath(dir), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	removed, err := RemoveLocal(dir)
+	if removed || err == nil || !strings.Contains(err.Error(), "directory") {
+		t.Fatalf("RemoveLocal = %v %v, want a directory error", removed, err)
+	}
+	if fi, err := os.Lstat(LocalPath(dir)); err != nil || !fi.IsDir() {
+		t.Fatalf(".dirnote directory was removed: %v %v", fi, err)
+	}
+}
+
+func TestRemoveLocalUnlinksSymlink(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(t.TempDir(), "note")
+	if err := os.WriteFile(target, []byte("keep\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, LocalPath(dir)); err != nil {
+		t.Fatal(err)
+	}
+	removed, err := RemoveLocal(dir)
+	if !removed || err != nil {
+		t.Fatalf("RemoveLocal = %v %v", removed, err)
+	}
+	if _, err := os.Lstat(LocalPath(dir)); !os.IsNotExist(err) {
+		t.Fatalf("symlink still there: %v", err)
+	}
+	if b, err := os.ReadFile(target); err != nil || string(b) != "keep\n" {
+		t.Fatalf("link target changed: %q %v", b, err)
+	}
+}
+
 func TestWriteLocalDoesNotFollowSymlinks(t *testing.T) {
 	dir := t.TempDir()
 	victim := filepath.Join(t.TempDir(), "bashrc")

@@ -452,6 +452,16 @@ func TestLocalNotes(t *testing.T) {
 	if got := noteOf(t, dir); got != "personal reminder" {
 		t.Fatalf("store note should survive rm --local: %q", got)
 	}
+
+	if err := os.Mkdir(filepath.Join(dir, ".dirnote"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if r := runCLI(t, "", "rm", "--local", "-d", dir); r.code != exitError || !strings.Contains(r.stderr, "directory") {
+		t.Fatalf("rm --local of a directory: %+v", r)
+	}
+	if fi, err := os.Lstat(filepath.Join(dir, ".dirnote")); err != nil || !fi.IsDir() {
+		t.Fatalf(".dirnote directory was removed: %v %v", fi, err)
+	}
 }
 
 func TestShowLocalNoteWhenStoreIsBroken(t *testing.T) {
