@@ -75,8 +75,26 @@ func WriteLocal(dir, text string) error {
 }
 
 // RemoveLocal deletes dir's .dirnote file and reports whether there was one.
+// A symlink is removed as a link, not followed. Directories, FIFOs and
+// devices are left alone: they are not notes, and os.Remove would delete an
+// empty directory named .dirnote.
 func RemoveLocal(dir string) (bool, error) {
-	err := os.Remove(LocalPath(dir))
+	path := LocalPath(dir)
+	fi, err := os.Lstat(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	mode := fi.Mode()
+	if !mode.IsRegular() && mode&fs.ModeSymlink == 0 {
+		if fi.IsDir() {
+			return false, fmt.Errorf("%s is a directory, not removing it", path)
+		}
+		return false, fmt.Errorf("%s is not a regular file, not removing it", path)
+	}
+	err = os.Remove(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return false, nil
 	}
