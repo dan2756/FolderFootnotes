@@ -15,6 +15,9 @@ func TestWrap(t *testing.T) {
 		want  []string
 	}{
 		{"fits", "short line", 20, []string{"short line"}},
+		{"keeps spaces when it fits", "aa  bb  cc", 20, []string{"aa  bb  cc"}},
+		{"keeps spaces when wrapping", "aa  bb  cc  dd  ee", 12,
+			[]string{"aa  bb  cc", "dd  ee"}},
 		{"words", "run make dev first, needs docker", 12,
 			[]string{"run make dev", "first, needs", "docker"}},
 		{"keeps blank lines", "a\n\nb\n", 10, []string{"a", "", "b"}},
