@@ -2,6 +2,8 @@ package render
 
 import (
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/rivo/uniseg"
 )
@@ -44,15 +46,29 @@ func wrapLine(line string, width int) []string {
 
 	var out []string
 	cur, curW, empty := indent, Width(indent), true
-	for _, word := range strings.Fields(body) {
+	sep := ""
+	for _, tok := range splitRuns(body) {
+		if isSpaceRun(tok) {
+			sep = tok
+			continue
+		}
+		word := tok
 		ww := Width(word)
-		if !empty && curW+1+ww > width {
+		sepW := 0
+		if !empty {
+			if sep == "" {
+				sep = " "
+			}
+			sepW = Width(sep)
+		}
+		if !empty && curW+sepW+ww > width {
 			out = append(out, cur)
 			cur, curW, empty = hang, Width(hang), true
+			sep, sepW = "", 0
 		}
 		if !empty {
-			cur += " "
-			curW++
+			cur += sep
+			curW += sepW
 		}
 		for curW+ww > width { // a word that cannot fit on any line
 			head, tail := splitWidth(word, width-curW)
@@ -63,11 +79,38 @@ func wrapLine(line string, width int) []string {
 		cur += word
 		curW += ww
 		empty = false
+		sep = ""
 	}
 	if !empty {
 		out = append(out, cur)
 	}
 	return out
+}
+
+// splitRuns splits s into alternating runs of whitespace and non-whitespace
+// so wrapping can keep the original spacing between words.
+func splitRuns(s string) []string {
+	var out []string
+	for len(s) > 0 {
+		r, size := utf8.DecodeRuneInString(s)
+		space := unicode.IsSpace(r)
+		i := size
+		for i < len(s) {
+			r2, n := utf8.DecodeRuneInString(s[i:])
+			if unicode.IsSpace(r2) != space {
+				break
+			}
+			i += n
+		}
+		out = append(out, s[:i])
+		s = s[i:]
+	}
+	return out
+}
+
+func isSpaceRun(s string) bool {
+	r, _ := utf8.DecodeRuneInString(s)
+	return unicode.IsSpace(r)
 }
 
 // bulletWidth returns the width of a list marker at the start of s, or 0.
